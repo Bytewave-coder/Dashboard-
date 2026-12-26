@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FMD Command Control Dashboard</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Auth Gate (Telegram Bot / Own Server / First-Run Setup) -->
+  <main id="auth-screen" class="auth-shell hidden">
+    <section class="auth-card">
+      <div class="brand-row">
+        <div class="brand-badge" aria-hidden="true">FMD</div>
+        <div>
+          <h1>Command Control</h1>
+          <p class="muted small">Remote anti-theft &amp; device dashboard</p>
+        </div>
+      </div>
+
+      <div id="server-connect-panel" class="hidden">
+        <div class="mode-tabs" role="tablist" aria-label="Connection mode">
+          <button id="tab-telegram" type="button" class="mode-tab active" role="tab" aria-selected="true">Telegram Bot (GitHub Pages)</button>
+          <button id="tab-server" type="button" class="mode-tab" role="tab" aria-selected="false">Own Server</button>
+        </div>
+
+        <div id="telegram-connect-box">
+          <h2>Connect Telegram Bot</h2>
+          <p class="muted small">
+            Works directly on <strong>GitHub Pages</strong> — no backend server needed. Run every FMD command from your phone app here and read clean live status updates without chat spam.
+          </p>
+          <form id="telegram-connect-form" autocomplete="off">
+            <label for="tg-token-input">Telegram Bot API Token (from @BotFather)</label>
+            <input id="tg-token-input" type="password" required placeholder="123456789:AA..." spellcheck="false" />
+            <label for="tg-chat-id-input">Your Owner Chat ID (from @userinfobot)</label>
+            <input id="tg-chat-id-input" type="text" inputmode="numeric" required placeholder="e.g. 987654321" spellcheck="false" />
+            <button id="tg-connect-btn" type="submit" class="btn btn-primary full">Connect Telegram Bot</button>
+          </form>
+          <p class="muted small security-hint">
+            Security note: Your Bot Token stays only in this browser tab's memory — never saved to storage or GitHub. Always revoke leaked tokens via <strong>@BotFather → /revoke</strong>.
+          </p>
+        </div>
+
+        <div id="own-server-connect-box" class="hidden">
+          <h2>Connect Your Own Server</h2>
+          <p class="muted small">
+            Host the optional <strong>server.js</strong> file on a Node.js host (Render, Railway, or a VPS) and paste its HTTPS URL below.
+          </p>
+          <form id="server-connect-form" autocomplete="off">
+            <label for="backend-url-input">Your Own Server URL</label>
+            <input id="backend-url-input" type="url" required placeholder="https://my-dashboard-api.onrender.com" />
+            <button type="submit" class="btn btn-primary full">Connect to My Server</button>
+          </form>
+        </div>
+
+        <button id="preview-ui-btn" type="button" class="btn btn-secondary full preview-btn">Preview Dashboard Layout (Offline)</button>
+      </div>
+
+      <div id="setup-panel" class="hidden">
+        <h2>First-Run Admin Setup</h2>
+        <p class="muted small">Create your dashboard passcode (at least 6 characters). This locks setup once saved and generates a pairing token for your Android app.</p>
+        <form id="setup-form" autocomplete="off">
+          <label for="setup-passcode">Admin passcode</label>
+          <input id="setup-passcode" type="password" minlength="6" maxlength="128" required placeholder="Choose a strong passcode" />
+          <label for="setup-passcode-confirm">Confirm passcode</label>
+          <input id="setup-passcode-confirm" type="password" minlength="6" maxlength="128" required placeholder="Repeat passcode" />
+          <button type="submit" class="btn btn-primary full">Save Passcode &amp; Enter Dashboard</button>
+        </form>
+      </div>
+
+      <div id="login-panel" class="hidden">
+        <h2>Sign In</h2>
+        <p class="muted small">Enter your dashboard passcode to unlock device controls.</p>
+        <form id="login-form" autocomplete="off">
+          <label for="login-passcode">Admin passcode</label>
+          <input id="login-passcode" type="password" required placeholder="Enter passcode" />
+          <button type="submit" class="btn btn-primary full">Unlock Dashboard</button>
+        </form>
+        <button id="change-server-btn" type="button" class="btn btn-ghost full hidden">Back to Connection Options</button>
+      </div>
+
+      <p id="auth-error" class="error-text hidden" role="alert"></p>
+    </section>
+  </main>
+
+  <!-- Main Dashboard -->
+  <div id="dashboard-screen" class="hidden">
+    <header class="topbar">
+      <div class="brand-row">
+        <div class="brand-badge" aria-hidden="true">FMD</div>
+        <div>
+          <h1>Command Control</h1>
+          <p id="connection-subtitle" class="muted small">Waiting for device heartbeat...</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span id="online-pill" class="pill pill-offline">OFFLINE</span>
+        <button id="pairing-btn" type="button" class="btn btn-secondary">Device Pairing</button>
+        <button id="refresh-btn" type="button" class="btn btn-secondary">Refresh</button>
+        <button id="logout-btn" type="button" class="btn btn-ghost">Disconnect</button>
+      </div>
+    </header>
+
+    <!-- Preview Mode Banner -->
+    <div id="preview-banner" class="preview-banner hidden" role="status">
+      <div>
+        <strong>Preview Mode (Not Connected to a Phone)</strong>
+        <p class="small">Connect your <strong>Telegram Bot</strong> (no server needed) or your own <strong>server.js</strong> URL to run commands live on your phone.</p>
+      </div>
+      <button id="exit-preview-btn" type="button" class="btn btn-secondary">Connect Now</button>
+    </div>
+
+    <!-- One-time Pairing Key Banner (Own Server Mode) -->
+    <div id="new-key-banner" class="key-banner hidden" role="status">
+      <div>
+        <strong>New Device Pairing Token (shown once):</strong>
+        <code id="new-key-value"></code>
+        <p class="small">Paste this into your Android app under <strong>Settings → Custom Command Server</strong>.</p>
+      </div>
+      <div class="banner-actions">
+        <button id="copy-key-btn" type="button" class="btn btn-primary">Copy Token</button>
+        <button id="dismiss-key-btn" type="button" class="btn btn-ghost">Dismiss</button>
+      </div>
+    </div>
+
+    <main class="grid-layout">
+      <!-- Status + Quick Live States + Quick Runner + Live Output Console -->
+      <section class="card span-2">
+        <div class="card-head">
+          <h2>Device Status &amp; Live States</h2>
+          <select id="device-select" aria-label="Target device">
+            <option value="all">All paired devices</option>
+          </select>
+        </div>
+
+        <div id="device-summary" class="status-grid">
+          <div class="stat-tile"><span class="stat-label">Device</span><strong id="stat-model">—</strong></div>
+          <div class="stat-tile"><span class="stat-label">Battery</span><strong id="stat-battery">—</strong></div>
+          <div class="stat-tile"><span class="stat-label">Stolen Mode</span><strong id="stat-stolen">—</strong></div>
+          <div class="stat-tile"><span class="stat-label">Last Synced</span><strong id="stat-lastseen">—</strong></div>
+        </div>
+
+        <!-- Live Hardware & Protection States -->
+        <div class="live-states-grid" aria-label="Live phone toggle states">
+          <div id="ls-stolen" class="live-state-chip">
+            <span class="ls-label">Stolen Mode</span>
+            <span class="ls-value">—</span>
+          </div>
+          <div id="ls-applock" class="live-state-chip">
+            <span class="ls-label">App Lock</span>
+            <span class="ls-value">—</span>
+          </div>
+          <div id="ls-bt" class="live-state-chip">
+            <span class="ls-label">Bluetooth</span>
+            <span class="ls-value">—</span>
+          </div>
+          <div id="ls-gps" class="live-state-chip">
+            <span class="ls-label">GPS</span>
+            <span class="ls-value">—</span>
+          </div>
+          <div id="ls-dnd" class="live-state-chip">
+            <span class="ls-label">Do Not Disturb</span>
+            <span class="ls-value">—</span>
+          </div>
+          <div id="ls-ringer" class="live-state-chip">
+            <span class="ls-label">Ringer</span>
+            <span class="ls-value">—</span>
+          </div>
+        </div>
+
+        <div class="readiness-row" id="capability-pills">
+          <span id="cap-admin" class="cap-pill">Device Admin: —</span>
+          <span id="cap-cam" class="cap-pill">Camera: —</span>
+          <span id="cap-shot" class="cap-pill">Screenshot Helper: —</span>
+          <span id="cap-dnd" class="cap-pill">DND Access: —</span>
+        </div>
+
+        <form id="custom-cmd-form" class="command-bar" autocomplete="off">
+          <input id="custom-cmd-input" type="text" maxlength="300" placeholder="Type any command e.g. stats, pitbull front, volume max, say Return my phone, torch on" />
+          <button type="submit" class="btn btn-primary">Run Command</button>
+        </form>
+        <p id="action-toast" class="toast-text hidden" role="status"></p>
+
+        <!-- Terminal-style Live Response Console -->
+        <div class="output-console" id="output-console">
+          <div class="output-console-head">
+            <span id="output-console-title" class="mono muted small">Latest device response will appear here</span>
+            <button id="copy-output-btn" type="button" class="btn btn-ghost small">Copy</button>
+          </div>
+          <pre id="output-console-text" class="output-pre">Tap any command below to control your phone or retrieve live info. Every status update silently edits ONE clean pinned Telegram message instead of flooding your chat.</pre>
+        </div>
+      </section>
+
+      <!-- All 21 App Commands with Live ON/OFF/SETUP Badges & Search/Filter -->
+      <section class="card span-2">
+        <div class="card-head">
+          <h2>All Phone Commands (21)</h2>
+          <span class="muted small">Live ON/OFF states synced with your Android phone</span>
+        </div>
+
+        <div class="legend-bar" aria-label="Button status legend">
+          <span class="legend-item"><span class="legend-dot on"></span>Enabled / Active</span>
+          <span class="legend-item"><span class="legend-dot off"></span>Off / Standby</span>
+          <span class="legend-item"><span class="legend-dot danger"></span>Alarm / Emergency</span>
+          <span class="legend-item"><span class="legend-dot warn"></span>Needs Permission</span>
+        </div>
+
+        <div class="cmd-toolbar">
+          <div class="filter-tabs" role="tablist" aria-label="Command categories">
+            <button type="button" class="filter-tab active" data-filter="all">All (21)</button>
+            <button type="button" class="filter-tab" data-filter="emergency">Emergency</button>
+            <button type="button" class="filter-tab" data-filter="audio">Audio &amp; Torch</button>
+            <button type="button" class="filter-tab" data-filter="media">Location &amp; Camera</button>
+            <button type="button" class="filter-tab" data-filter="controls">Controls &amp; Info</button>
+          </div>
+          <input id="cmd-search-input" class="cmd-search-input" type="search" placeholder="Search commands..." aria-label="Search commands" />
+        </div>
+
+        <div class="cmd-group" data-category="emergency">
+          <h3 class="cmd-group-title">Emergency &amp; Lockdown</h3>
+          <div class="cmd-cards-grid">
+            <button type="button" class="cmd-card danger" data-cmd="pitbull back" data-search="pitbull back report gps camera screenshot">
+              <div class="cmd-card-top">
+                <span class="cmd-syntax">fmd pitbull back</span>
+                <span class="state-pill danger">Report</span>
+              </div>
+              <span class="cmd-desc">Full report: GPS + back photo + screenshot + stats</span>
+            </button>
+
+            <button type="button" class="cmd-card danger" data-cmd="pitbull front" data-search="pitbull front report gps selfie camera screenshot">
+              <div class="cmd-card-top">
+                <span class="cmd-syntax">fmd pitbull front</span>
+                <span class="state-pill danger">Report</span>
+              </div>
+              <span class="cmd-desc">Full report: GPS + front photo + screenshot + stats</span>
+            </button>
+
+            <div class="cmd-card split" id="card-stolen" data-search="stolen alarm siren lockdown on off password">
+              <div class="cmd-card-top">
+                <span class="cmd-syntax">fmd stolen</span>
+                <span id="badge-stolen" class="state-pill off">STANDBY</span>
+              </div>
+              <span class="cmd-desc">Alarm siren, max volume, owner splash &amp; live GPS</span>
+              <div class="chip-actions">
+                <button type="button" class="chip-btn" id="chip-stolen-on" data-cmd="stolen on">Activate</button>
+                <button type="button" class="chip-btn" id="chip-stolen-off" data-modal="stolen-off">Disarm (PW)</button>
+              </div>
+            </div>
+
+            <div class="cmd-card split" id="card-applock" data-search="applock password settings guard lock on off">
+              <div class="cmd-card-top">
+                <span class="cmd-syntax">fmd applock</span>
+                <span id="badge-applock" class="state-pill off">UNKNOWN</span>
+              </div>
+              <span class="cmd-desc">Protect FMD settings with your recovery password</span>
+              <div class="chip-actions">
+                <button type="button" class="chip-btn" id="chip-applock-on" data-cmd="applock on">On</button>
+                <button type="button" class="chip-btn" id="chip-applock-off" data-modal="applock-off">Off (PW)</button>
+              </div>
+            </div>
+
+            <button type="button" class="cmd-card danger" id="card-lock" data-cmd="lock" data-requires="admOk" data-search="lock screen device admin">
+              <div class="cmd-card-top">
+                <span class="cmd-syntax">fmd lock</span>
+                <span id="badge-lock" class="state-pill off">READY</span>
+              </div>
+              <span class="cmd-desc">Lock device immediately with splash message</span>
+            </button>
+
+            <button type="button" class="cmd-card" data-modal="lock-msg" data-requires="admOk" data-search="lock custom message splash">
+              <div class="cmd-card-top">
+                <span class="cmd-syntax">fmd lock [message]</span>
+                <span class="state-pill off">Custom</span>
+              </div>
+              <span class="cmd-desc">Lock device with a custom message on screen</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="cmd-group" data-category="audio">
+          <h3 class="cmd-group-title">Audio, Alert &amp; Flashlight</h3>
+          <div class="cmd-cards-grid">
+            <div class="cmd-card split" data-search="ring alarm sound siren 30 long">
+              <div class="cmd-card-top">
+                <span class="cmd-syntax">fmd ring</span>
+                <span class="state-pill off">Siren</span>
+              </div>
+              <span class="cmd-desc">Ring loudly over lock screen with vibration</span>
+              <div class="chip-actions">
+                <button type="button" class="chip-btn" data-cmd="ring 15">15s</button>
+                <button type="button" class="chip-btn" data-cmd="ring 30">30s</button>
+                <button type="button" class="chip-btn" data-cmd="ring long">3 min</button>
+              </div>
+            </div>
+
+            <div class="cmd-card split" data-search="volume max mute percent level sound">
+              <div class="cmd-card-top">
+                <span class="cmd-syntax">fmd volume</span>
+                <span class="state-pill off">Audio</span>
+              </div>
+              <span class="cmd-desc">Check or force alarm, media &amp; ring volume</span>
+              <div class="chip-actions">
+                <button type="button" class="chip-btn" data-cmd="volume status">Status</button>
+                <button type="button" class="chip-btn" data-cmd="volume max">Max 100%</button>
+                <button type="button" class="chip-btn" data-cmd="volume mute">Mute</button>
+                <button type="button" class="chip-btn" data-modal="volume-pct">Custom %</button>
+              </div>
+            </div>
+
+            <button type="button" class="cmd-card primary" data-modal="say-msg" data-search="say speak tts voice message aloud">
+              <div class="cmd-card-top">
+                <span class="cmd-syntax">fmd say &lt;message&gt;</span>
+                <span class="state-pill on">New</span>
+              </div>
+              <span class="cmd-desc">Speak any custom warning aloud at alarm volume</span>
+            </button>
+
+            <div class="cmd-card split" data-search="vibrate buzz silent find">
+              <div class="cmd-card-top">
+                <span class="cmd-syntax">fmd vibrate</span>
+                <span class="state-pill on">New</span>
+              </div>
+              <span class="cmd-desc">Vibrate phone strongly to spot it nearby</span>
+              <div class="chip-actions">
+                <button type="button" class="chip-btn" data-cmd="vibrate 5">5s</button>
+                <button type="button" class="chip-btn" data-cmd="vibrate 10">10s</button>
+                <button type="button" class="chip-btn" data-cmd="vibrate 20">20s</button>
+              </div>
+            </div>
+
+            <div class="cmd-card split" data-search="torch flashlight light on off">
+              <div class="cmd-card-top">
+                <span class="cmd-syntax">fmd torch</span>
+                <span class="state-pill on">New</span>
+              </div>
+              <span class="cmd-desc">Keep rear flashlight continuously ON or OFF</span>
+              <div class="chip-actions">
+                <button type="button" class="chip-btn" data-cmd="torch on">On</button>
+                <button type="button" class="chip-btn" data-cmd="torch off">Off</button>
+              </div>
+            </div>
+
+            <button type="button" class="cmd-card" data-cmd="flash" data-search="flash blink strobe torch">
+              <div class="cmd-card-top">
+                <span class="cmd-syntax">fmd flash</span>
+                <span class="state-pill off">Blink</span>
+              </div>
+              <span class="cmd-desc">Blink the rear flashlight torch to signal location</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="cmd-group" data-category="media">
+          <h3 class="cmd-group-title">Location, Camera &amp; Evidence</h3>
+          <div class="cmd-cards-grid">
+            <button type="button" class="cmd-card primary" data-cmd="locate" data-search="locate fused gps pin map">
+              <div class="cmd-card-top">
+                <span class="cmd-syntax">fmd locate</span>
+                <span class="state-pill on">Live</span>
+              </div>
+              <span class="cmd-desc">Get live fused/GPS location pin on map</span>
+            </button>
+
+            <button type="button" class="cmd-card" data-cmd="locate gps" data-search="locate gps accurate outdoor">
+              <div class="cmd-card-top">
+                <span class="cmd-syntax">fmd locate gps</span>
+                <span class="state-pill off">Exact</span>
+              </div>
+              <span class="cmd-desc">Force fresh high-accuracy GPS fix</span>
+            </button>
+
+            <button type="button" class="cmd-card" data-cmd="locate last" data-search="locate last cached previous">
+              <div class="cmd-card-top">
+                <span class="cmd-syntax">fmd locate last</span>
+                <span class="state-pill off">Cached</span>
+              </div>
+              <span class="cmd-desc">Retrieve last recorded coordinates</span>
+            </button>
+
+            <button type="button" class="cmd-card" id="card-cam-back" data-cmd="camera back" data-requires="camOk" data-search="camera back rear photo picture">
+              <div class="cmd-card-top">
+                <span class="cmd-syntax">fmd camera back</span>
+                <span id="badge-cam-back" class="state-pill off">CHECK</span>
+              </div>
+              <span class="cmd-desc">Capture rear camera photo</span>
+            </button>
+
+            <button type="button" class="cmd-card" id="card-cam-front" data-cmd="camera front" data-requires="camOk" data-search="camera front selfie photo picture">
+              <div class="cmd-card-top">
+                <span class="cmd-syntax">fmd camera front</span>
+                <span id="badge-cam-front" class="state-pill off">CHECK</span>
+              </div>
+              <span class="cmd-desc">Capture front camera photo</span>
+            </button>
+
+            <button type="button" class="cmd-card" id="card-screenshot" data-cmd="screenshot" data-requires="shotOk" data-search="screenshot screen capture helper accessibility">
+              <div class="cmd-card-top">
+                <span class="cmd-syntax">fmd screenshot</span>
+                <span id="badge-screenshot" class="state-pill off">CHECK</span>
+              </div>
+              <span class="cmd-desc">Capture screen (needs Screenshot Helper)</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="cmd-group" data-category="controls">
+          <h3 class="cmd-group-title">Device Controls &amp; Info</h3>
+          <div class="cmd-cards-grid">
+            <button type="button" class="cmd-card primary" data-cmd="stats" data-search="stats battery ip wifi network info">
+              <div class="cmd-card-top">
+                <span class="cmd-syntax">fmd stats</span>
+                <span class="state-pill on">Info</span>
+              </div>
+              <span class="cmd-desc">Battery, charging, IPv4 &amp; nearby Wi-Fi list</span>
+            </button>
+
+            <button type="button" class="cmd-card" data-cmd="bluetoothscan" data-search="bluetooth scan paired devices list">
+              <div class="cmd-card-top">
+                <span class="cmd-syntax">fmd bluetoothscan</span>
+                <span class="state-pill off">Scan</span>
+              </div>
+              <span class="cmd-desc">List paired Bluetooth devices</span>
+            </button>
+
+            <div class="cmd-card split" id="card-bt" data-search="bluetooth toggle on off status">
+              <div class="cmd-card-top">
+                <span class="cmd-syntax">fmd bluetooth</span>
+                <span id="badge-bt" class="state-pill off">—</span>
+              </div>
+              <span class="cmd-desc">Check or toggle Bluetooth adapter</span>
+              <div class="chip-actions">
+                <button type="button" class="chip-btn" data-cmd="bluetooth">Status</button>
+                <button type="button" class="chip-btn" id="chip-bt-on" data-cmd="bluetooth on">On</button>
+                <button type="button" class="chip-btn" id="chip-bt-off" data-cmd="bluetooth off">Off</button>
+              </div>
+            </div>
+
+            <div class="cmd-card split" id="card-gps" data-search="gps location services toggle on off status">
+              <div class="cmd-card-top">
+                <span class="cmd-syntax">fmd gps</span>
+                <span id="badge-gps" class="state-pill off">—</span>
+              </div>
+              <span class="cmd-desc">Check or toggle Location Services</span>
+              <div class="chip-actions">
+                <button type="button" class="chip-btn" data-cmd="gps">Status</button>
+                <button type="button" class="chip-btn" id="chip-gps-on" data-cmd="gps on">On</button>
+                <button type="button" class="chip-btn" id="chip-gps-off" data-cmd="gps off">Off</button>
+              </div>
+            </div>
+
+            <div class="cmd-card split" id="card-dnd" data-requires="dndOk" data-search="nodisturb dnd do not disturb on off status">
+              <div class="cmd-card-top">
+                <span class="cmd-syntax">fmd nodisturb</span>
+                <span id="badge-dnd" class="state-pill off">—</span>
+              </div>
+              <span class="cmd-desc">Check or toggle Do Not Disturb</span>
+              <div class="chip-actions">
+                <button type="button" class="chip-btn" data-cmd="nodisturb">Status</button>
+                <button type="button" class="chip-btn" id="chip-dnd-on" data-cmd="nodisturb on">On</button>
+                <button type="button" class="chip-btn" id="chip-dnd-off" data-cmd="nodisturb off">Off</button>
+              </div>
+            </div>
+
+            <div class="cmd-card split" id="card-ringer" data-search="ringermode ringer normal vibrate silent profile">
+              <div class="cmd-card-top">
+                <span class="cmd-syntax">fmd ringermode</span>
+                <span id="badge-ringer" class="state-pill off">—</span>
+              </div>
+              <span class="cmd-desc">Switch phone ringer profile</span>
+              <div class="chip-actions">
+                <button type="button" class="chip-btn" id="chip-ringer-normal" data-cmd="ringermode normal">Normal</button>
+                <button type="button" class="chip-btn" id="chip-ringer-vibrate" data-cmd="ringermode vibrate">Vibrate</button>
+                <button type="button" class="chip-btn" id="chip-ringer-silent" data-cmd="ringermode silent">Silent</button>
+              </div>
+            </div>
+
+            <button type="button" class="cmd-card" data-cmd="help" data-search="help list commands usage">
+              <div class="cmd-card-top">
+                <span class="cmd-syntax">fmd help</span>
+                <span class="state-pill off">Docs</span>
+              </div>
+              <span class="cmd-desc">Retrieve full command list from phone</span>
+            </button>
+
+            <button type="button" class="cmd-card danger-outline" data-modal="delete" data-search="delete wipe factory reset password">
+              <div class="cmd-card-top">
+                <span class="cmd-syntax">fmd delete &lt;password&gt;</span>
+                <span class="state-pill danger">Wipe</span>
+              </div>
+              <span class="cmd-desc">Test dry-run or factory-reset device</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Live Location & Map -->
+      <section class="card">
+        <div class="card-head">
+          <h2>Live Location</h2>
+          <a id="osm-link" class="link-btn hidden" target="_blank" rel="noopener noreferrer">Open Map</a>
+        </div>
+        <div id="map-container" class="map-box">
+          <p class="muted">No GPS fix received yet. Tap <strong>fmd locate</strong> or <strong>fmd pitbull</strong>.</p>
+        </div>
+        <div id="location-meta" class="meta-row muted small"></div>
+        <ul id="location-history" class="compact-list"></ul>
+      </section>
+
+      <!-- Command Log -->
+      <section class="card">
+        <div class="card-head">
+          <h2>Command Log</h2>
+          <span id="cmd-count" class="muted small">0 commands</span>
+        </div>
+        <ul id="command-list" class="log-list"></ul>
+      </section>
+
+      <!-- Captured Camera Images & Screenshots -->
+      <section class="card span-2">
+        <div class="card-head">
+          <h2>Captured Photos &amp; Screenshots</h2>
+          <span id="media-count" class="muted small">0 images</span>
+        </div>
+        <p class="muted small note-line">
+          Camera photos capture via Android Camera2 when CAMERA permission is granted. Non-rooted Android screenshots require enabling the optional FMD Screenshot Helper in Android Accessibility Settings.
+        </p>
+        <div id="media-gallery" class="gallery-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Parameter / Password Modal -->
+  <div id="cmd-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="cmd-modal-title">
+    <div class="modal-backdrop" id="cmd-modal-backdrop"></div>
+    <div class="modal-content modal-sm">
+      <div class="card-head">
+        <strong id="cmd-modal-title">Command Options</strong>
+        <button id="cmd-modal-close" type="button" class="btn btn-secondary">Cancel</button>
+      </div>
+      <p id="cmd-modal-desc" class="muted small"></p>
+      <form id="cmd-modal-form" autocomplete="off">
+        <label id="cmd-modal-label" for="cmd-modal-input">Value</label>
+        <input id="cmd-modal-input" type="text" required />
+        <label id="cmd-modal-check-wrap" class="check-row hidden">
+          <input id="cmd-modal-dryrun" type="checkbox" checked />
+          <span>Safe dry run (verify password only, do NOT wipe phone)</span>
+        </label>
+        <button id="cmd-modal-submit" type="submit" class="btn btn-primary full">Send Command</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Image Preview Modal -->
+  <div id="image-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Captured image preview">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content">
+      <div class="card-head">
+        <strong id="modal-title">Image Preview</strong>
+        <button id="modal-close-btn" type="button" class="btn btn-secondary">Close</button>
+      </div>
+      <img id="modal-img" alt="Captured device image" />
+      <p id="modal-caption" class="muted small"></p>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
